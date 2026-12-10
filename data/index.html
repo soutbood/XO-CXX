@@ -1,118 +1,103 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>X O Game</title>
-    <link rel="stylesheet" href="style.css">
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>X O Game</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="container">
+    <h1 class="main-title">X O Game</h1>
 
-    <div class="container">
-        <!-- العنوان -->
-        <h1 class="main-title">X O Game</h1>
-
-        <!-- الأزرار العلوية -->
-        <div class="top-buttons">
-
-            <button class="btn btn-blue">New Game</button>
-            <button class="btn btn-red">Resign</button>
-        </div>
-
-            <div class="create-username-container">
-                <input type="text" id="username" placeholder="create a username..." class="create-box">
-                <button class="create-btn" onclick="createName()">create</button>
-            </div>
-
-
-        <!-- بورد اللعب والجدول -->
-        <div class="middel">
-            <div class="board">
-                <div id="1" onclick="cell_condition('1')" class="cell"></div>
-                <div id="2" onclick="cell_condition('2')" class="cell"></div>
-                <div id="3" onclick="cell_condition('3')" class="cell"></div>
-                <div id="4" onclick="cell_condition('4')" class="cell"></div>
-                <div id="5" onclick="cell_condition('5')" class="cell"></div>
-                <div id="6" onclick="cell_condition('6')" class="cell"></div>
-                <div id="7" onclick="cell_condition('7')" class="cell"></div>
-                <div id="8" onclick="cell_condition('8')" class="cell"></div>
-                <div id="9" onclick="cell_condition('9')" class="cell"></div>
-            </div>
-                <!--  واجهة طلب الانظمام -->
-    <div id="joinRequestModal" class="modal-overlay">
-        <div class="modal-card">
-            <h3 class="modalTitle" id="joinRequestTitle">Join Request</h3>
-            <p id="joinRequestMessage">Player <span id="requestUsername">username</span> wants to join your game.</p>
-            <div class="modal-actions">
-                <button class="btn-again" id="acceptBtn" onclick="accept()">Accept</button>
-                <button class="btn-close" id="declineBtn" onclick="reject()">Decline</button>
-            </div>
-        </div>
+    <div class="create-username-container">
+      <input type="text" id="username" class="create-box" maxlength="23" placeholder="create a username..." autocomplete="off">
+      <button type="button" class="create-btn" id="createBtn">create</button>
     </div>
 
+    <p id="status" class="status">Connecting...</p>
 
+    <div class="middel">
+      <div class="board" id="board">
+        <button type="button" class="cell" data-cell="1"></button>
+        <button type="button" class="cell" data-cell="2"></button>
+        <button type="button" class="cell" data-cell="3"></button>
+        <button type="button" class="cell" data-cell="4"></button>
+        <button type="button" class="cell" data-cell="5"></button>
+        <button type="button" class="cell" data-cell="6"></button>
+        <button type="button" class="cell" data-cell="7"></button>
+        <button type="button" class="cell" data-cell="8"></button>
+        <button type="button" class="cell" data-cell="9"></button>
+      </div>
 
-    <!--  واجهة الفوز -->
-
-    <div id="modalOverlay" class="modal-overlay">
-
-        <div class="modal-card">
-          <h3 class="modalTitle1" id="win-h3"> You Won!</h3>
-          <p id="modalMessage">Great job! Nice performance.</p>
-
-          <div class="modal-actions">
-              <button class="btn-again" id="playAgainBtn" onclick="playAgain()">Play Again</button>
-            <button class="btn-close" id="closeModalBtn" onclick="hideModals()">Close</button>
-          </div>
-        </div>
+      <aside id="find-friends" class="online-players">
+        <h3>Leader Board</h3>
+        <div id="playersList" class="players-list"></div>
+      </aside>
     </div>
+  </div>
 
-    <!-- واجهة الخسارة -->
-    <div id="modalOverlay" class="modal-overlay">
-
-        <div class="modal-card">
-        <h3 class="modalTitle1" id="lose-h3"> You Lost!</h3>
-        <p id="modalMessage">Hard luck! Try again.</p>
-
-            <div class="modal-actions">
-                <button class="btn-again" id="playAgainBtn" onclick="playAgain()">Play Again</button  >
-                <button class="btn-close" id="closeModalBtn" onclick="hideModals()">Close</button>
-            </div>
-        </div>
+  <div id="modalJoin" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h3 id="joinRequestTitle">Join Request</h3>
+      <p>Player <span id="requestUsername">username</span> wants to join your game.</p>
+      <div class="modal-actions">
+        <button type="button" id="acceptBtn">Accept</button>
+        <button type="button" id="declineBtn" class="btn-close">Decline</button>
+      </div>
     </div>
+  </div>
 
-    <!-- واجهه التعادل -->
-    <div class="modal-overlay" id="modalOverlay">
-
-        <div class="modal-card">
-            <h3 class="modalTitle1" id="draw-h3">Draw!</h3>
-            <p id="modalMessage">It was a good match!</p>
-            <div class="modal-actions">
-                <button class="btn-again" id="playAgainBtn" onclick="playAgain()">Play Again</button>
-                <button class="btn-close" id="closeModalBtn" onclick="hideModals()">Close</button>
-            </div>
-        </div>
+  <div id="modalWin" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h3 id="win-h3">You Won!</h3>
+      <p>Great job! Nice performance.</p>
+      <div class="modal-actions">
+        <button type="button" class="againBtn">Play Again</button>
+        <button type="button" class="closeBtn btn-close">Close</button>
+      </div>
     </div>
+  </div>
 
-             <!-- قائمة الأصدقاء  -->
-        <div id="find-friends" class="online-players">
-            <h3>Leader Board</h3>
-
-            <div class="players-list">
-            </div>
-        </div>
-        <!-- واجهة انتظار قبول الدعوة -->
-    <div class="modal-overlay" id="modalOverlay-4">
-
-        <div class="animation-card">
-             <img src="animation.gif" autoplay loop class="vanilla-animation"></img>
-
-
-            <p id="modalMessage">waiting for accept</p>
-        </div>
+  <div id="modalLose" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h3 id="lose-h3">You Lost!</h3>
+      <p>Hard luck! Try again.</p>
+      <div class="modal-actions">
+        <button type="button" class="againBtn">Play Again</button>
+        <button type="button" class="closeBtn btn-close">Close</button>
+      </div>
     </div>
-  
-    <script src="script.js"></script>
+  </div>
+
+  <div id="modalDraw" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h3 id="draw-h3">Draw!</h3>
+      <p>It was a good match!</p>
+      <div class="modal-actions">
+        <button type="button" class="againBtn">Play Again</button>
+        <button type="button" class="closeBtn btn-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalWait" class="modal-overlay hidden">
+    <div class="animation-card">
+      <img src="animation.gif" alt="" class="vanilla-animation" width="180" height="180">
+      <p class="wait-text">waiting for accept</p>
+    </div>
+  </div>
+
+  <div id="modalOpponentLeft" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h3>Game Ended</h3>
+      <p class="modal-message">Opponent left the game</p>
+      <div class="modal-actions">
+        <button type="button" class="closeBtn btn-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
 </body>
 </html>
