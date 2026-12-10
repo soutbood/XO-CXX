@@ -77,7 +77,7 @@ static void sendError(uint32_t wsId, const char *msg) {
   sendJson(wsId, doc);
 }
 
-static void releaseGame(int gameId, int leavingSlot = -1) {
+static void releaseGame(int gameId, int leavingSlot = -1, bool isDisconnect = false) {
   if (gameId < 0 || gameId >= MAX_GAMES) return;
   int x = games[gameId].xSlot;
   int o = games[gameId].oSlot;
@@ -87,7 +87,10 @@ static void releaseGame(int gameId, int leavingSlot = -1) {
     if (slot == leavingSlot) return;
     JsonDocument out;
     out["ended"] = 1;
-    out["eror"] = "Opponent left the game";
+    // Only send "Opponent left" for actual disconnects, not game endings
+    if (isDisconnect) {
+      out["eror"] = "Opponent left the game";
+    }
     sendJson(players[slot].wsId, out);
   };
 
@@ -163,7 +166,7 @@ static void handleConnect(AsyncWebSocketClient *client) {
   if (other >= 0) {
     uint32_t oldWs = players[other].wsId;
     if (players[other].gameId >= 0)
-      releaseGame(players[other].gameId, other);
+      releaseGame(players[other].gameId, other, true);
     players[other].clear();
     slots.push(other);
     ws.close(oldWs);
@@ -204,7 +207,7 @@ static void handleDisconnect(AsyncWebSocketClient *client) {
   }
 
   if (players[slot].gameId >= 0)
-    releaseGame(players[slot].gameId, slot);
+    releaseGame(players[slot].gameId, slot, true);
 
   players[slot].clear();
   slots.push(slot);
@@ -421,7 +424,7 @@ static void handleData(AsyncWebSocketClient *client, uint8_t *data, size_t len) 
 
   if (win == 'X' || win == 'O' || win == 'D') {
     applyScore(g, win);
-    releaseGame(gid);
+    releaseGame(gid, -1, false);
     broadcastPlayers();
   }
 }
