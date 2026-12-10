@@ -183,9 +183,13 @@ static void handleConnect(AsyncWebSocketClient *client) {
   sendJson(client->id(), doc);
   broadcastPlayers();
 
-  Serial.printf("join slot=%d ws=%u ip=%s free=%d heap=%u\n",
+  Serial.printf("join slot=%d ws=%u ip=%s free=%d heap=%u",
                 slot, client->id(), players[slot].ip,
                 slots.available(), ESP.getFreeHeap());
+  if (USE_PSRAM && psramAvailable) {
+    Serial.printf(" PSRAM=%u", ESP.getPsramSize());
+  }
+  Serial.println()
 }
 
 static void handleDisconnect(AsyncWebSocketClient *client) {
