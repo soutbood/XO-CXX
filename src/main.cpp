@@ -118,6 +118,7 @@ int m_game_id = 0;
 int stack[capacity] = {}; //50
 int connection[capacity] = {}; // the value is the client id of the user  
 int top = 0;
+bool used_stack[capacity] = {};
 
 void stack_init(){
     for(int i=0;i<capacity;i++)
@@ -144,27 +145,39 @@ void stack_print(){
 }
 
 void stack_push(int &exit, int id){
-    if(top < capacity){
-        Serial.println("User with id "+ String(id)+ " is leaving entry number " + String(exit));
-        stack[top] = exit;
-        exit = -1;
-        top++;
-    }
-    else {
-        Serial.println("Stack overflow");
-    }
+  if (exit < 0 || exit >= capacity){
+    Serial.println("stack_push invalid exit number");
+    return;  
+  }
+  if (!used_stack[exit]){
+    Serial.println("stack_push slot is free");
+    return;
+  }
+  if (top < capacity){
+    Serial.println("User with id "+ String(id)+ " is leaving entry number " + String(exit));
+    used_stack[exit] = false;
+    stack[top] = exit;
+    exit = -1;
+    top++;
+  }
+  else {
+    Serial.println("Stack overflow");
+  }
 }
 
 void stack_pop(int &entry, int id){
-    if(top > 0){
-        top--;
-        Serial.println("user with id " + String(id) + " is assigned to entry number " + String(stack[top]));
-        entry = stack[top];
-        stack[top] = -1;
-    }
-    else {
-      Serial.println("Stack underflow");
-    }
+  if(top > 0){
+    top--;
+    Serial.println("user with id " + String(id) + " is assigned to entry number " + String(stack[top]));
+    entry = stack[top];
+    stack[top] = -1;
+    if (entry >= 0 && entry < capacity)
+      used_stack[entry] = true;
+  }
+  else {
+    entry = -1;
+    Serial.println("Stack underflow");
+  }
 }
 
 // ----------------------------------------------------------
@@ -173,9 +186,9 @@ void current_alive(AsyncWebSocket *server){
       String list = ""; // create the container
       JsonDocument list_array; // the document
       JsonArray array = list_array.to<JsonArray>();
-      JsonObject obje[50] = {};  
+      JsonObject obje[capacity] = {};  
       int obje_counter = 0;
-      for(int i=0;i<50;i++) 
+      for(int i=0;i<capacity;i++) 
         if(ip[i].is_alive()){
           obje[obje_counter] = array.add<JsonObject>();
           ip[i].to_json(obje[obje_counter++]);
@@ -190,78 +203,59 @@ void d_init(){
 for (int i = 0 ; i < 20 ; i++)
     game[i] = Game();
 }
-
+int8_t client_slot(uint32_t ws_id){
+  for(int i=0 ; i < capacity ; i++){
+    if(connection[i] == (int)ws_id)
+      return i;
+  }
+  return -1;
+}
 
 void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
-  int client_id = client->id();
-  int num;
-  int class_no = -1;
-  bool found=false;
-  for(int i=0;i<capacity;i++){ // if client is registered then the num will be the registered number in the stack
-    if(connection[i] == client_id){
-        client_id = i;
-        found = true;
-        i = capacity;
-      }
-  }
-  if(found){ // client_id is actually a user id not the client id 
-    num = client_id;
-    ip[num].set_p_ip(client->remoteIP().toString());
-    ip[num].set_p_client_id(connection[num]);
-    for (int i = 0; i < 50; i++){
-      if (ip[i].is_alive()){
-        if (ip[num].get_p_ip() == ip[i].get_p_ip() && i != num) {
-          String json = "";
-          JsonDocument js;
-          JsonObject obj = js.to<JsonObject>();
-          if (ip[i].get_p_limit() < 5) {
-            obj["eror"] = "You cannot play in multiple browsers on a device";
-            obj["not_list"] = 1;
-            serializeJson(js, json);
-            Serial.println(json);
-            server->text(num, json);
-          }
-          ip[i].set_p_ip("");
-          ip[i].set_p_limit(ip[i].get_p_limit() + 1);
-          client->close(i);
-        }
-      }
-    }
-  }
-      String json_init = "";
-      JsonDocument js_init;
-      JsonObject obj_init = js_init.to<JsonObject>();
+  uint32_t client_id = client->id();
+  int8_t slot_client = client_slot(client_id);
+  if (type != WS_EVT_CONNECT && slot_client<0) return;
+
+  String json_init = "";
+  JsonDocument js_init;
+  JsonObject obj_init = js_init.to<JsonObject>();
       
   switch (type) {                                                 // switch on the type of information sent
-    case WS_EVT_DISCONNECT:                                       // if a client is disconnected, then type == WStype_DISCONNECTED
-      Serial.println("Client (" + String(client->id()) + ") disconnected");
+    case WS_EVT_DISCONNECT:{                                      // if a client is disconnected, then type == WStype_DISCONNECTED
+      if (slot_client < 0) break;
+      Serial.println("Client (" + String(client_id) + ") disconnected");
       stack_print();
-      ip[client_id] = Player();
       connection_print();
-      Serial.println(String(connection[client_id])+ " : " + String(client->id()));
-      stack_push(client_id,client->id());                   //stack location that was taken ,client id
-      Serial.println(String(connection[client_id])+ " : " + String(client->id()));
+      Serial.println(String(connection[slot_client])+ " : " + String(client_id));
+      ip[slot_client] = Player();
+      connection[slot_client] = -1;
+      stack_push(slot_client, client_id);
+      Serial.println(String(slot_client)+ " : " + String(client_id));
       connection_print();
       stack_print();
       current_alive(server);
       break;
-    case WS_EVT_CONNECT:                                          // if a client is connected, then type == WStype_CONNECTED
+    }
+    case WS_EVT_CONNECT: {                                         // if a client is connected, then type == WStype_CONNECTED
       Serial.println("Client (" + String(client_id) + ") connected");
       stack_print();
       connection_print();
-      Serial.println(String(class_no)+" : "+String(client_id));
-      stack_pop(class_no,client_id);
-      connection[class_no] = client_id;
+      int slot_stack = -1;
+      stack_pop(slot_stack, client_id);
+      if(slot_stack < 0){
+        client->close();
+        break;
+      }
+      connection[slot_stack] = client_id;
       stack_print();
       connection_print();
-      Serial.println(String(class_no)+" : "+String(client_id));
-      num = class_no;
-      ip[num] = Player();
-      ip[num].set_p_client_id(client_id);
-      ip[num].set_p_stack_id(num);
-      ip[num].set_p_ip(client->remoteIP().toString());
-      ip[num].set_p_state(true);
-      ip[num].print_p_debuging();
+      slot_client = slot_stack;
+      ip[slot_client] = Player();
+      ip[slot_client].set_p_client_id(client_id);
+      ip[slot_client].set_p_stack_id(slot_client);
+      ip[slot_client].set_p_ip(client->remoteIP().toString());
+      ip[slot_client].set_p_state(true);
+      ip[slot_client].print_p_debuging();
       obj_init["init"] = 1;
       obj_init["id"] = client_id;
       obj_init["ip"] = client->remoteIP().toString();
@@ -271,36 +265,39 @@ void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType 
       current_alive(server);
       Serial.printf("Free Heap: %d KB\n", ESP.getFreeHeap() / 1024);
       break;
+    }
     case WS_EVT_DATA:  // if a client has sent data, then type == WStype_TEXT
       AwsFrameInfo *info = (AwsFrameInfo *)arg;
-      if (ip[num].get_p_ip() == "") {
+      if (slot_client < 0) 
+        return;
+      if (ip[slot_client].get_p_ip() == "") {
         return;
       }
       stack_print();
       if (info->final && info->index == 0 && info->len == len) {
         JsonDocument doc;                              // create a JSON container
-        DeserializationError error = deserializeJson(doc, data);  // the recieved JSON
+        DeserializationError error = deserializeJson(doc, data, len);  // the recieved JSON
         if (error) {
           Serial.print(F("deserializeJson() failed: "));
           Serial.println(error.f_str());
           return;
         } else {
-          int a = (ip[num].get_p_game_id() == -1 ? -1 : ip[num].get_p_game_id());
+          int a = (ip[slot_client].get_p_game_id() == -1 ? -1 : ip[slot_client].get_p_game_id());
 
           if (a == -1) {
             a = m_game_id % 20;
             m_game_id++;
-            ip[num].set_p_game_id(a);
+            ip[slot_client].set_p_game_id(a);
           }
 
           if (doc["name"])
-            if(doc["ip"] == ip[num].get_p_ip()){
+            if(doc["ip"] == ip[slot_client].get_p_ip()){
               String name = doc["name"];
               if(name.length() > 30){
                 Serial.println("Name not acceptable");
                 return;
               }
-              ip[num].set_p_name(name);
+              ip[slot_client].set_p_name(name);
               Serial.print("name added");
               current_alive(server);
               return;
@@ -312,20 +309,20 @@ void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType 
             String oppenent_ip = doc["request"].as<String>(); //convert ip to string
             Serial.println("requesting to " + oppenent_ip); //display the oppenent ip
           
-            for (int i = 0; i < 50; i++){
+            for (int i = 0; i < capacity; i++){
               if (ip[i].is_alive()){
                 if (ip[i].get_p_ip() == oppenent_ip) {// find the oppenent client id "i == oppenent client id"
                   String json = "";
                   JsonDocument d;
                   JsonObject ob = d.to<JsonObject>(); //create json to send
                   
-                  ob["request"]=num;        //send id of player requesting the game
-                  ob["requester_ip"] = ip[num].get_p_ip();
+                  ob["request"]=slot_client;        //send id of player requesting the game
+                  ob["requester_ip"] = ip[slot_client].get_p_ip();
                   ob["very"] =doc["very"];  //send the confirmation that this person is the one sending the game
                   ob["not_list"] = 1;
                   serializeJson(d, json);
                   int cli=ip[i].get_p_client_id();
-                  ip[num].print_p_debuging();
+                  ip[slot_client].print_p_debuging();
                   ip[i].print_p_debuging();
                   server->text(cli, json);    //send to oppenent the id of the player wanting to play 
                   return; //exit 
@@ -336,8 +333,14 @@ void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType 
 
           if (doc["decision"]) {
             if(doc["decision"]==122){
-              int player_id   = doc["player"];            //id of player requesting 
-              int oppenent_id = num;                      //id of player accepting the game
+              if (!doc["player"].is<int>()) return;
+              int8_t player_id   = doc["player"];            //id of player requesting 
+              if (player_id < 0 || player_id >= capacity) 
+                return;
+              if (connection[player_id] < 0) 
+                return;
+
+              int8_t oppenent_id = slot_client;                      //id of player accepting the game
               ip[oppenent_id].set_p_game_id(a);           // set the game id to the oppenent
               ip[player_id].set_p_game_id(a);             // set the game id to the player
               ip[oppenent_id].set_p_client_id(connection[oppenent_id]);      // set own id to the oppenent
@@ -370,13 +373,18 @@ void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType 
               serializeJson(doc_accept, json_accept);
 
               server->text(connection[oppenent_id], json_accept);
-              server->text(connection[player_id], json_accept);
+              server->text(connection[player_id],   json_accept);
 
               Serial.println(ip[player_id].p_ip + "vs" + ip[oppenent_id].p_ip);
               return;
             }
             else if(doc["decision"]==121){
-              int rejected_id = doc["player"];
+              if (!doc["player"].is<int>()) return;
+              int8_t rejected_id = doc["player"];
+              if (rejected_id < 0 || rejected_id >= capacity) 
+                return;
+              if (connection[rejected_id] < 0) 
+                return;
 
               String json_refuse = "";
               JsonDocument doc_refuse;
@@ -388,6 +396,7 @@ void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType 
 
               server->text(connection[rejected_id], json_refuse);
               Serial.println("game rejected");
+              return;
             }
           }
           if (game[a].get_oppenent_client_id() == -1) {
@@ -398,11 +407,11 @@ void wsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType 
             obj["not_list"] = 1;
             serializeJson(js, json);
             Serial.println(json);
-            server->text(num, json);
+            server->text(connection[slot_client], json);
             return;
           }
 
-          Serial.println("Received cell info from user: " + String(connection[num]));
+          Serial.println("Received cell info from user: " + String(connection[slot_client]));
           game[a].print_received();
           String jsonString = "";                    // create a JSON string for sending data to the client
           JsonDocument do1;               // create a JSON container
@@ -487,7 +496,7 @@ void setup() {
     request->send(LittleFS, "/script.js", "application/javascript");
   });
   server.on("/back.jpg", HTTP_GET, [](AsyncWebServerRequest *request) {
-    request->send(LittleFS, "/back.jpg", "image/jpg");
+    request->send(LittleFS, "/back.jpg", "image/jpeg");
   });
   server.on("/animation.gif", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->send(LittleFS, "/animation.gif", "image/gif");
@@ -531,6 +540,8 @@ void Game::print_board() {
 }
 
 void Game::input_user() {
+  if (g_cell < 1 || g_cell > 9)
+    return;
   if (board[g_cell - 1] == '-') {
     if (current_player) {
       if (g_turn % 2 == 0) {
@@ -547,37 +558,28 @@ void Game::input_user() {
 }
 
 void Game::is_winning(char win){
+  int player_stack = g_player.p_stack_id; 
+  int oppenent_stack = g_oppenent.p_stack_id;
   switch(win){
-    case 'C' :break;
     case 'D' :
         g_player.p_score +=1;
         g_oppenent.p_score +=1;
-        Serial.println("Tie");
-        g_player.print_p_debuging();
-        g_oppenent.print_p_debuging();
-        ip[g_player.p_stack_id].p_transfer(g_player);
-        ip[g_oppenent.p_stack_id].p_transfer(g_oppenent);
       break;
     case 'X' :
         g_player.p_score +=3;
         g_oppenent.p_score -=2;
-        Serial.println("X won");
-        g_player.print_p_debuging();
-        g_oppenent.print_p_debuging();
-        ip[g_player.p_stack_id].p_transfer(g_player);
-        ip[g_oppenent.p_stack_id].p_transfer(g_oppenent);
       break;
     case 'O' :
         g_player.p_score -=2;
         g_oppenent.p_score +=3;
-        Serial.println("O won");
-        g_player.print_p_debuging();
-        g_oppenent.print_p_debuging();
-        ip[g_player.p_stack_id].p_transfer(g_player);
-        ip[g_oppenent.p_stack_id].p_transfer(g_oppenent);
       break;
-    default  : break;
+    default  : return;
   }
+  if (player_stack>=0 && player_stack<capacity)
+    ip[player_stack].p_transfer(g_player);
+  if (oppenent_stack>=0 && oppenent_stack<capacity)
+    ip[oppenent_stack].p_transfer(g_oppenent);
+
   
 
 }
@@ -622,13 +624,13 @@ char Game::winning() {
 void Game::game_init(JsonDocument doc, int player_id, int oppenent_id) {
   g_oppenent.p_transfer(oppenent_id);
   g_player.p_transfer(player_id);
-  g_turn    = doc["turn"];
-  g_cell     = doc["cell"];
+  g_turn  = doc["turn"];
+  g_cell  = doc["cell"];
 }
 
 void Game::game_init(JsonDocument doc) {
-  g_turn    = doc["turn"];
-  g_cell     = doc["cell"];
+  g_turn  = doc["turn"];
+  g_cell  = doc["cell"];
 }
 
 void Game::print_received() {
@@ -770,13 +772,14 @@ void Player::p_transfer(Player g_ip){
   Serial.println("converted");
   print_p_debuging();
 }
-void Player::p_transfer(int client_id){
-  p_state = ip[client_id].is_alive();
-  p_ip = ip[client_id].get_p_ip();
-  p_name = ip[client_id].get_p_name();
-  p_client_id = ip[client_id].get_p_client_id(); // location in the ip[client_id]
-  p_game_id = ip[client_id].get_p_game_id();
-  p_score = ip[client_id].get_p_score();
-  p_limit = 0;
-  p_stack_id = ip[client_id].get_p_stack_id(); 
+void Player::p_transfer(int slot_player){
+  if (slot_player < 0 || slot_player >= capacity) return;
+  p_state     = ip[slot_player].is_alive();
+  p_ip        = ip[slot_player].get_p_ip();
+  p_name      = ip[slot_player].get_p_name();
+  p_client_id = ip[slot_player].get_p_client_id(); // location in the ip[client_id]
+  p_game_id   = ip[slot_player].get_p_game_id();
+  p_score     = ip[slot_player].get_p_score();
+  p_limit     = 0;
+  p_stack_id  = ip[slot_player].get_p_stack_id(); 
 }
